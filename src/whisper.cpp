@@ -1390,22 +1390,29 @@ static buft_list_t make_buft_list(whisper_context_params & params) {
     // Prio order: GPU -> CPU Extra -> CPU
     buft_list_t buft_list;
 
-    // GPU
+    // GPU. Only the device whisper_backend_init_gpu will run on, selected with the same rule so the two cannot disagree: the
+    // gpu_device'th GPU, falling back to the first when gpu_device is out of range. Adding any other GPU's buffer type here put the
+    // weights on a card the compute backend cannot reach, which ggml aborts the process over once a graph is scheduled
     if (params.use_gpu) {
+        ggml_backend_dev_t gpu_dev = nullptr;
         int cnt = 0;
         for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
             ggml_backend_dev_t dev = ggml_backend_dev_get(i);
             if (ggml_backend_dev_type(dev) == GGML_BACKEND_DEVICE_TYPE_GPU) {
                 if (cnt == 0 || cnt == params.gpu_device) {
-                    auto * buft = ggml_backend_dev_buffer_type(dev);
-                    if (buft) {
-                        buft_list.emplace_back(dev, buft);
-                    }
+                    gpu_dev = dev;
                 }
 
                 if (++cnt > params.gpu_device) {
                     break;
                 }
+            }
+        }
+
+        if (gpu_dev) {
+            auto * buft = ggml_backend_dev_buffer_type(gpu_dev);
+            if (buft) {
+                buft_list.emplace_back(gpu_dev, buft);
             }
         }
     }
